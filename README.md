@@ -1,48 +1,66 @@
-# LotOwl — Smart Parking Availability
+# LotOwl — Smart Parking Prototype
 
-LotOwl is a small demo web app that collects parking-sensor events from Arduino devices,
-updates per-lot occupancy, and displays availability on a Leaflet map.
+**Status: hackathon prototype.** LotOwl connects parking-sensor events to per-lot occupancy and a Leaflet campus map. Built during HackYSU 2026 with a three-person team. Prahlad Regmi's portfolio contribution focuses on the Flask backend and REST API integration.
 
-Features
-- Accepts sensor posts (JSON) at `POST /update` with `{ "deviceId": <int>, "accuracy": <float> }`.
-- Stores lot state (JSON-backed by default) and exposes `GET /lots` and `GET /lots/<lot_id>`.
-- Simple frontend with a Leaflet map and a summary panel that polls for updates.
-- Configurable sensors mapping in `sensors.json`.
+## Implemented workflow
 
-Quickstart (local)
+1. A configured sensor sends its device ID and detection accuracy.
+2. Flask maps the device to a lot and its entry/exit role.
+3. Valid events update the lot's occupancy state.
+4. The map and summary interface request the updated availability.
 
-Requirements
-- Python 3.8+
-- Install dependencies:
+The current operational storage is JSON-backed. Database connectivity helpers are present, but connectivity checks alone do not migrate occupancy storage to MySQL.
 
-```bash
+## Run locally
+
+Use a Python virtual environment and install the repository dependencies:
+
+```sh
 pip install -r requirements.txt
-```
-
-Run locally
-
-```bash
 python main.py
-# Open http://127.0.0.1:8000
 ```
 
-Trigger a sensor update (accuracy must be greater than configured MIN_DETECTION_ACCURACY):
+Open `http://localhost:8000/`. The default development configuration binds to `0.0.0.0`; `HOST`, `PORT`, and `FLASK_DEBUG` can override it.
 
-```bash
-curl -H "Content-Type: application/json" \
-  -d '{"deviceId":1,"accuracy":0.95}' \
-  http://127.0.0.1:8000/update
+## API surface
+
+| Route | Purpose |
+|---|---|
+| `GET /sensors` | Configured sensor mappings |
+| `GET /lots` | Current lot state |
+| `GET /lots/<lot_id>` | One lot's availability |
+| `GET /summary` | Aggregate parking summary |
+| `POST /update` | Process a sensor detection event |
+| `POST /reset` | Reset prototype occupancy counts |
+| `GET /db-status` | Development database connectivity diagnostic |
+
+Example event for a device present in `sensors.json`:
+
+```sh
+curl -X POST http://localhost:8000/update \
+  -H 'Content-Type: application/json' \
+  -d '{"deviceId":1,"accuracy":0.95}'
 ```
 
-Project structure
-- `main.py` — Flask backend and API routes
-- `sensors.json` — mapping from deviceId → lot_id and type (entry/exit)
-- `lots.json` — stored lot state (max_capacity, occupied_count, last_updated)
-- `templates/` and `static/` — frontend UI (Leaflet map)
+`MIN_DETECTION_ACCURACY` controls the acceptance threshold; the code defaults to `0.50`. Inspect `/update` in `main.py` for validation and boundary handling.
 
-Notes
-- The project persists state to `lots.json` by default. For multi-instance deployments use a shared database (SQLite for single-instance dev, PostgreSQL/RDS for production).
-- I can help migrate persistence to SQLite/Postgres and add migrations if you want.
+## Data and files
 
-License
-- Add a license of your choice (MIT recommended for demos).
+- `sensors.json`: device-to-lot mapping and entry/exit roles.
+- `lots.json`: capacity, occupied count, and last-update state.
+- `main.py`: Flask routes and JSON persistence.
+- `config/db_config.py`: database connection configuration.
+- `templates/` and `static/`: web interface.
+- Arduino `.ino` files: sensor-side code.
+
+`DATA_DIR` can relocate runtime JSON files. The file lock is process-local; atomic replacement protects individual writes but does not provide multi-process transactional event handling.
+
+## Analytical scope and limitations
+
+The prototype demonstrates operational data collection and availability reporting. It does not yet publish a historical occupancy study, measured sensor accuracy, or evidence of reduced parking-search time. Historical trend analysis would need a retained, timestamped event log and documented missing/duplicate-event handling.
+
+A next analysis could compare occupancy by hour and lot, monitor invalid sensor events, and quantify missing coverage. Treat these as proposed extensions until implemented and evaluated.
+
+Reset and diagnostic routes are development features and need protection before public deployment; the diagnostic may return connection details. Disable debug mode for deployment. Review shared-state handling before using multiple worker processes.
+
+[Portfolio](https://prah-lad.github.io/)
